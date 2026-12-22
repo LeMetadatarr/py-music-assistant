@@ -7,8 +7,10 @@ single transport shared by the OVOS Music Assistant integrations
 catalog search, and the legacy ``ovos-skill-music-assistant``).
 """
 import functools
+import inspect
 import json
 import os
+import re
 import uuid
 from typing import Any, Dict, List, Optional
 
@@ -21,22 +23,30 @@ from music_assistant_models.player import Player
 from music_assistant_models.queue_item import QueueItem
 
 
+_SECRET_NAME = re.compile(r"passw|token|secret|api_?key|credential", re.IGNORECASE)
+
+
+def _masked(value: Any) -> Any:
+    """*value* with what stands under a secret name replaced, for the log."""
+    if isinstance(value, dict):
+        return {k: "***" if isinstance(k, str) and _SECRET_NAME.search(k) else _masked(v)
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [_masked(v) for v in value]
+    return value
+
+
 def debug_method(func):
     """Decorator to log method inputs and outputs for debugging purposes."""
 
+    signature = inspect.signature(func)
+
     @functools.wraps(func)
     def wrapper(self, *args, **kwargs):
-        # Format arguments for logging
-        args_str = ", ".join([repr(arg) for arg in args])
-        kwargs_str = ", ".join([f"{k}={repr(v)}" for k, v in kwargs.items()])
-
-        # Combine args and kwargs for display
-        all_args = []
-        if args_str:
-            all_args.append(args_str)
-        if kwargs_str:
-            all_args.append(kwargs_str)
-        args_display = ", ".join(all_args)
+        # Format arguments for logging, by name so that secrets are masked
+        arguments = dict(signature.bind(self, *args, **kwargs).arguments)
+        del arguments["self"]
+        args_display = ", ".join(f"{k}={v!r}" for k, v in _masked(arguments).items())
 
         # Log the method call
         method_name = f"{self.__class__.__name__}.{func.__name__}"
@@ -47,12 +57,14 @@ def debug_method(func):
             result = func(self, *args, **kwargs)
 
             # Format result for logging (truncate if too long)
-            if result is None:
+            if func.__name__ == "login":
+                result_str = "'***'"
+            elif result is None:
                 result_str = "None"
             elif isinstance(result, (str, int, float, bool)):
                 result_str = repr(result)
             elif isinstance(result, (list, dict)):
-                result_str = json.dumps(result, default=str, indent=None)
+                result_str = json.dumps(_masked(result), default=str, indent=None)
                 if len(result_str) > 200:
                     result_str = result_str[:200] + "..."
             else:
