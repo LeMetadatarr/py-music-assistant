@@ -1,6 +1,8 @@
 """The DEBUG log of the client holds no password and no token."""
 from unittest.mock import MagicMock
 
+import pytest
+
 from py_music_assistant.client import SimpleHTTPMusicAssistantClient
 
 PASSWORD = "DUMMYPASSWORD123"
@@ -33,3 +35,41 @@ def test_a_nested_secret_of_a_command_is_masked():
     c.send_command("config/providers/save", values={"password": PASSWORD})
     assert PASSWORD not in logged(c) and TOKEN not in logged(c)
     assert "kept" in logged(c)
+
+
+@pytest.mark.parametrize("command", ["auth/token/create", "auth/join_code/exchange"])
+def test_the_result_of_an_auth_command_is_masked(command):
+    c = client(TOKEN)  # the server gives the new token as a bare string
+    assert c.send_command(command, name="x") == TOKEN
+    assert TOKEN not in logged(c) and command in logged(c)
+
+
+# the names of the secure settings of the Music Assistant providers, and the
+# settings that hold a key or a pairing code without that type
+SECRET_NAMES = ["_api_key", "_api_secret", "_user_token", "api_key", "api_password", "api_secret", "api_token",
+                "app_key", "arl_token", "arl", "auth_token", "authorization", "client_id", "client_key",
+                "client_secret", "cookie", "cookies", "identity", "manual_token", "music_app_token",
+                "music_user_manual_token", "pairing_password", "password", "refresh_token", "secret",
+                "soloist_api_key", "ssl_private_key", "sxm_password", "token", "listen_key", "hue_username",
+                "pairing_pin", "mrp_pairing_pin", "companion_pairing_pin", "pairing_token"]
+
+
+@pytest.mark.parametrize("name", SECRET_NAMES)
+def test_a_secret_setting_is_masked_in_each_shape(name):
+    c = client([{"key": name, "value": TOKEN, "default_value": TOKEN}])
+    c.send_command("config/providers/save", values={name: TOKEN},
+                   entries=({"key": name, "value": TOKEN},), pair=({name: TOKEN},))
+    assert TOKEN not in logged(c)
+    assert name in logged(c)
+
+
+def test_a_secret_that_is_read_by_its_key_is_masked():
+    c = client(TOKEN)
+    c.send_command("config/providers/get_value", instance_id="ytmusic", key="cookie")
+    assert TOKEN not in logged(c)
+
+
+def test_other_settings_stay_in_the_log():
+    c = client([{"key": "year_early", "value": "kept-reply"}])
+    c.send_command("config/providers/save", values=({"username": "kept-arg"},))
+    assert "kept-reply" in logged(c) and "kept-arg" in logged(c)

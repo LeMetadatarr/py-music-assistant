@@ -23,16 +23,22 @@ from music_assistant_models.player import Player
 from music_assistant_models.queue_item import QueueItem
 
 
-_SECRET_NAME = re.compile(r"passw|token|secret|api_?key|credential", re.IGNORECASE)
+# the names under which the providers of Music Assistant keep their secrets
+_SECRET_NAME = re.compile(r"passw|token|secret|credential|cookie|authorization|api_?key|app_key|listen_key"
+                          r"|private_key|client_(id|key)|pairing_pin|hue_username|(^|_)(arl|identity)($|_)",
+                          re.IGNORECASE)
 
 
 def _masked(value: Any) -> Any:
     """*value* with what stands under a secret name replaced, for the log."""
     if isinstance(value, dict):
-        return {k: "***" if isinstance(k, str) and _SECRET_NAME.search(k) else _masked(v)
+        # a setting can come as {"key": <name>, "value": ...}
+        pair = ("value", "default_value") if _SECRET_NAME.search(str(value.get("key"))) else ()
+        return {k: "***" if k in pair or (isinstance(k, str) and _SECRET_NAME.search(k)) else _masked(v)
                 for k, v in value.items()}
-    if isinstance(value, list):
-        return [_masked(v) for v in value]
+    if isinstance(value, (list, tuple)):
+        items = [_masked(v) for v in value]
+        return items if isinstance(value, list) else tuple(items)
     return value
 
 
@@ -57,7 +63,10 @@ def debug_method(func):
             result = func(self, *args, **kwargs)
 
             # Format result for logging (truncate if too long)
-            if func.__name__ == "login":
+            # an auth command, or a read of one secret setting, can give the
+            # secret as a bare string
+            if (func.__name__ == "login" or str(arguments.get("command", "")).startswith("auth/")
+                    or _SECRET_NAME.search(str(arguments.get("args", {}).get("key", "")))):
                 result_str = "'***'"
             elif result is None:
                 result_str = "None"
