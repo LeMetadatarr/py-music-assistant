@@ -2,8 +2,9 @@
 from unittest.mock import MagicMock
 
 import pytest
+import requests
 
-from py_music_assistant.client import SimpleHTTPMusicAssistantClient
+from py_music_assistant.client import SimpleHTTPMusicAssistantClient, debug_method
 
 PASSWORD = "DUMMYPASSWORD123"
 TOKEN = "DUMMYTOKEN456"
@@ -89,3 +90,38 @@ def test_other_settings_stay_in_the_log():
     c = client([{"key": "year_early", "value": "kept-reply"}])
     c.send_command("config/providers/save", values=({"username": "kept-arg"},))
     assert "kept-reply" in logged(c) and "kept-arg" in logged(c)
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="py-music-assistant#18")
+@pytest.mark.parametrize("command, args, reply", [
+    ("config/flows/submit", {"values": {"user_session": TOKEN}}, {}),
+    ("config/flows/submit", {"values": {"post_login_url": f"https://example.org/?code={TOKEN}"}}, {}),
+    ("party/url", {}, f"http://ma.example.org:8095/?join={TOKEN}"),
+    ("dashboard/get_url", {"dashboard": "party"}, f"http://ma.example.org:8095?dashboard={TOKEN}"),
+])
+def test_no_command_logs_a_secret(command, args, reply):
+    c = client(reply)
+    assert c.send_command(command, **args) == reply
+    assert TOKEN not in logged(c)
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="py-music-assistant#18")
+def test_an_error_logs_no_token():
+    # requests repeats a header that it refuses in the text of the exception
+    c = SimpleHTTPMusicAssistantClient("http://ma.example.org:8095", token=TOKEN + "\n")
+    c.log = MagicMock()
+    with pytest.raises(requests.exceptions.InvalidHeader):
+        c.get_players()
+    assert TOKEN not in logged(c)
+
+
+@pytest.mark.xfail(strict=True, raises=AttributeError, reason="py-music-assistant#18")
+def test_debug_method_accepts_a_method_with_its_own_args():
+    class Other:
+        log = MagicMock()
+
+        @debug_method
+        def run(self, *args):
+            return args
+
+    assert Other().run(1, 2) == (1, 2)
