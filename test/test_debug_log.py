@@ -1,4 +1,4 @@
-"""The DEBUG log of the client holds no password and no token."""
+"""The DEBUG log of the client holds no password, no token and no login code."""
 from unittest.mock import MagicMock
 
 import pytest
@@ -10,8 +10,8 @@ PASSWORD = "DUMMYPASSWORD123"
 TOKEN = "DUMMYTOKEN456"
 
 
-def client(reply):
-    response = MagicMock(status_code=200)
+def client(reply, status_code=200):
+    response = MagicMock(status_code=status_code, text=str(reply))
     response.json.return_value = reply
     session = MagicMock()
     session.post.return_value = response
@@ -21,91 +21,36 @@ def client(reply):
 
 
 def logged(c):
-    return "\n".join(str(call.args[0]) for call in c.log.debug.call_args_list)
+    return "\n".join(str(call.args[0]) for call in c.log.method_calls)
 
 
 def test_login_logs_no_password_and_no_token():
     c = client({"success": True, "access_token": TOKEN})
     assert c.login("user", PASSWORD) == TOKEN
     assert PASSWORD not in logged(c) and TOKEN not in logged(c)
-    assert "username='user'" in logged(c) and "auth/login" in logged(c)
+    assert "auth/login" in logged(c) and "password" in logged(c)
 
 
-def test_a_nested_secret_of_a_command_is_masked():
-    c = client({"values": [{"client_secret": TOKEN, "name": "kept"}]})
-    c.send_command("config/providers/save", values={"password": PASSWORD})
-    assert PASSWORD not in logged(c) and TOKEN not in logged(c)
-    assert "kept" in logged(c)
-
-
-@pytest.mark.parametrize("command", ["auth/token/create", "auth/join_code/exchange"])
-def test_the_result_of_an_auth_command_is_masked(command):
-    c = client(TOKEN)  # the server gives the new token as a bare string
-    assert c.send_command(command, name="x") == TOKEN
-    assert TOKEN not in logged(c) and command in logged(c)
-
-
-@pytest.mark.parametrize("command, name", [("auth/join_code/exchange", "code"), ("auth/exchange", "code_verifier"),
-                                           ("auth/login", "pin")])
-def test_the_arguments_of_an_auth_command_are_masked(command, name):
-    c = client({"success": True})
-    c.send_command(command, **{name: TOKEN})
-    assert TOKEN not in logged(c)
-    assert command in logged(c) and name in logged(c)
-
-
-def test_a_setting_of_the_secure_type_is_masked_under_any_name():
-    c = client([{"key": "other", "type": "secure_string", "value": TOKEN, "default_value": TOKEN}])
-    c.send_command("config/providers/get_entries", instance_id="x")
-    assert TOKEN not in logged(c)
-    assert "other" in logged(c)
-
-
-# the names of the secure settings of the Music Assistant providers, and the
-# settings that hold a key or a pairing code without that type
-SECRET_NAMES = ["_api_key", "_api_secret", "_user_token", "api_key", "api_password", "api_secret", "api_token",
-                "app_key", "arl_token", "arl", "auth_token", "authorization", "client_id", "client_key",
-                "client_secret", "cookie", "cookies", "identity", "manual_token", "music_app_token",
-                "music_user_manual_token", "pairing_password", "password", "refresh_token", "secret",
-                "soloist_api_key", "ssl_private_key", "sxm_password", "token", "listen_key", "hue_username",
-                "pairing_pin", "mrp_pairing_pin", "companion_pairing_pin", "pairing_token"]
-
-
-@pytest.mark.parametrize("name", SECRET_NAMES)
-def test_a_secret_setting_is_masked_in_each_shape(name):
-    c = client([{"key": name, "value": TOKEN, "default_value": TOKEN}])
-    c.send_command("config/providers/save", values={name: TOKEN},
-                   entries=({"key": name, "value": TOKEN},), pair=({name: TOKEN},))
-    assert TOKEN not in logged(c)
-    assert name in logged(c)
-
-
-def test_a_secret_that_is_read_by_its_key_is_masked():
-    c = client(TOKEN)
-    c.send_command("config/providers/get_value", instance_id="ytmusic", key="cookie")
-    assert TOKEN not in logged(c)
-
-
-def test_other_settings_stay_in_the_log():
-    c = client([{"key": "year_early", "value": "kept-reply"}])
-    c.send_command("config/providers/save", values=({"username": "kept-arg"},))
-    assert "kept-reply" in logged(c) and "kept-arg" in logged(c)
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="py-music-assistant#18")
 @pytest.mark.parametrize("command, args, reply", [
+    ("auth/token/create", {"name": "x"}, TOKEN),
+    ("auth/join_code/exchange", {"code": TOKEN}, {"access_token": TOKEN}),
+    ("config/providers/save", {"values": {"password": TOKEN}}, {"values": [{"client_secret": TOKEN}]}),
+    ("config/providers/get_entries", {"instance_id": "x"}, [{"type": "secure_string", "value": TOKEN}]),
+    ("config/providers/get_value", {"instance_id": "ytmusic", "key": "cookie"}, TOKEN),
     ("config/flows/submit", {"values": {"user_session": TOKEN}}, {}),
     ("config/flows/submit", {"values": {"post_login_url": f"https://example.org/?code={TOKEN}"}}, {}),
     ("party/url", {}, f"http://ma.example.org:8095/?join={TOKEN}"),
     ("dashboard/get_url", {"dashboard": "party"}, f"http://ma.example.org:8095?dashboard={TOKEN}"),
+    ("music_quiz/join", {"code": TOKEN}, {"player_id": TOKEN}),
+    ("music/tracks/preview", {"item_id": "x"}, f"http://ma.example.org:8095/preview?token={TOKEN}"),
 ])
 def test_no_command_logs_a_secret(command, args, reply):
     c = client(reply)
     assert c.send_command(command, **args) == reply
     assert TOKEN not in logged(c)
+    assert command in logged(c) and all(name in logged(c) for name in args)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="py-music-assistant#18")
 def test_an_error_logs_no_token():
     # requests repeats a header that it refuses in the text of the exception
     c = SimpleHTTPMusicAssistantClient("http://ma.example.org:8095", token=TOKEN + "\n")
@@ -113,9 +58,30 @@ def test_an_error_logs_no_token():
     with pytest.raises(requests.exceptions.InvalidHeader):
         c.get_players()
     assert TOKEN not in logged(c)
+    assert "ERROR players/all -> InvalidHeader" in logged(c)
 
 
-@pytest.mark.xfail(strict=True, raises=AttributeError, reason="py-music-assistant#18")
+def test_an_error_text_of_the_server_goes_to_the_caller_and_not_to_the_log():
+    c = client(f"bad value {TOKEN}", status_code=500)
+    with pytest.raises(Exception, match=f"HTTP 500: bad value {TOKEN}"):
+        c.send_command("config/providers/save", values={})
+    assert TOKEN not in logged(c)
+
+
+def test_a_player_command_is_logged_with_its_values():
+    c = client(None)
+    c.player_command_volume_set("kitchen", 40)
+    assert "players/cmd/volume_set" in logged(c)
+    assert "'kitchen'" in logged(c) and "40" in logged(c)
+    assert "-> NoneType" in logged(c)
+
+
+def test_the_size_of_a_reply_is_logged():
+    c = client([{"a": 1}, {"b": 2}, {"c": 3}])
+    c.send_command("music/search", search_query="queen")
+    assert "'queen'" in logged(c) and "-> list of 3" in logged(c)
+
+
 def test_debug_method_accepts_a_method_with_its_own_args():
     class Other:
         log = MagicMock()

@@ -7,10 +7,8 @@ single transport shared by the OVOS Music Assistant integrations
 catalog search, and the legacy ``ovos-skill-music-assistant``).
 """
 import functools
-import inspect
 import json
 import os
-import re
 import uuid
 from typing import Any, Dict, List, Optional
 
@@ -22,44 +20,30 @@ from music_assistant_models.errors import AuthenticationRequired, MusicAssistant
 from music_assistant_models.player import Player
 from music_assistant_models.queue_item import QueueItem
 
-
-# the names under which the providers of Music Assistant keep their secrets
-_SECRET_NAME = re.compile(r"passw|token|secret|credential|cookie|authorization|api_?key|app_key|listen_key"
-                          r"|private_key|client_(id|key)|pairing_pin|hue_username|(^|_)(arl|identity)($|_)",
-                          re.IGNORECASE)
-
-
-def _masked(value: Any) -> Any:
-    """*value* with what stands under a secret name replaced, for the log."""
-    if isinstance(value, dict):
-        # a setting can come as {"key": <name>, "type": ..., "value": ...}
-        secret = value.get("type") == "secure_string" or _SECRET_NAME.search(str(value.get("key")))
-        pair = ("value", "default_value") if secret else ()
-        return {k: "***" if k in pair or (isinstance(k, str) and _SECRET_NAME.search(k)) else _masked(v)
-                for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        items = [_masked(v) for v in value]
-        return items if isinstance(value, list) else tuple(items)
-    return value
+# The commands that are logged with the values of their arguments. Any other
+# command can carry a password, a token or a login code under any name.
+_LOGGED_WITH_VALUES = ("music/", "player_queues/", "players/")
 
 
 def debug_method(func):
-    """Decorator to log method inputs and outputs for debugging purposes."""
+    """Decorator to log method inputs and outputs for debugging purposes.
 
-    signature = inspect.signature(func)
+    It logs all values, so do not use it on a method that handles a secret.
+    """
 
     @functools.wraps(func)
     def wrapper(self, *args, **kwargs):
-        # Format arguments for logging, by name so that secrets are masked
-        arguments = dict(signature.bind(self, *args, **kwargs).arguments)
-        del arguments["self"]
-        shown = _masked(arguments)
-        is_auth = str(arguments.get("command", "")).startswith("auth/")
-        if is_auth:
-            # each login provider has its own credential names, and a login code
-            # is as good as a token
-            shown["args"] = {k: "***" for k in arguments.get("args", {})}
-        args_display = ", ".join(f"{k}={v!r}" for k, v in shown.items())
+        # Format arguments for logging
+        args_str = ", ".join([repr(arg) for arg in args])
+        kwargs_str = ", ".join([f"{k}={repr(v)}" for k, v in kwargs.items()])
+
+        # Combine args and kwargs for display
+        all_args = []
+        if args_str:
+            all_args.append(args_str)
+        if kwargs_str:
+            all_args.append(kwargs_str)
+        args_display = ", ".join(all_args)
 
         # Log the method call
         method_name = f"{self.__class__.__name__}.{func.__name__}"
@@ -70,17 +54,12 @@ def debug_method(func):
             result = func(self, *args, **kwargs)
 
             # Format result for logging (truncate if too long)
-            # an auth command, or a read of one secret setting, can give the
-            # secret as a bare string
-            if (func.__name__ == "login" or is_auth
-                    or _SECRET_NAME.search(str(arguments.get("args", {}).get("key", "")))):
-                result_str = "'***'"
-            elif result is None:
+            if result is None:
                 result_str = "None"
             elif isinstance(result, (str, int, float, bool)):
                 result_str = repr(result)
             elif isinstance(result, (list, dict)):
-                result_str = json.dumps(_masked(result), default=str, indent=None)
+                result_str = json.dumps(result, default=str, indent=None)
                 if len(result_str) > 200:
                     result_str = result_str[:200] + "..."
             else:
@@ -116,9 +95,21 @@ class SimpleHTTPMusicAssistantClient:
         # missing token here (and in MASS_TOKEN) simply means no header is sent.
         self.token = token or os.environ.get("MASS_TOKEN")
 
-    @debug_method
     def send_command(self, command: str, **args) -> Any:
         """Send a command to Music Assistant via HTTP API."""
+        shown = args if command.startswith(_LOGGED_WITH_VALUES) else dict.fromkeys(args, "***")
+        self.log.debug(f"CALL {command} {shown}")
+        try:
+            result = self._post(command, args)
+        except Exception as e:
+            # the text of the exception can repeat the request, with its token
+            self.log.debug(f"ERROR {command} -> {type(e).__name__}")
+            raise
+        size = f" of {len(result)}" if isinstance(result, (list, dict)) else ""
+        self.log.debug(f"RETURN {command} -> {type(result).__name__}{size}")
+        return result
+
+    def _post(self, command: str, args: Dict[str, Any]) -> Any:
         payload = {"command": command, "message_id": uuid.uuid4().hex, "args": args}
         headers = {"Authorization": f"Bearer {self.token}"} if self.token else None
 
@@ -134,7 +125,6 @@ class SimpleHTTPMusicAssistantClient:
             )
         raise MusicAssistantError(f"HTTP {response.status_code}: {response.text}")
 
-    @debug_method
     def login(self, username: str, password: str, device_name: Optional[str] = None) -> str:
         """Authenticate with username/password and set the resulting access token.
 
@@ -151,7 +141,6 @@ class SimpleHTTPMusicAssistantClient:
         self.token = result["access_token"]
         return self.token
 
-    @debug_method
     def get_players(self) -> List[Player]:
         """Get all available players."""
         result = self.send_command("players/all")
