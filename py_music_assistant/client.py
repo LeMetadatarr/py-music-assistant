@@ -20,9 +20,16 @@ from music_assistant_models.errors import AuthenticationRequired, MusicAssistant
 from music_assistant_models.player import Player
 from music_assistant_models.queue_item import QueueItem
 
+# The commands that are logged with the values of their arguments. Any other
+# command can carry a password, a token or a login code under any name.
+_LOGGED_WITH_VALUES = ("music/", "player_queues/", "players/")
+
 
 def debug_method(func):
-    """Decorator to log method inputs and outputs for debugging purposes."""
+    """Decorator to log method inputs and outputs for debugging purposes.
+
+    It logs all values, so do not use it on a method that handles a secret.
+    """
 
     @functools.wraps(func)
     def wrapper(self, *args, **kwargs):
@@ -88,9 +95,21 @@ class SimpleHTTPMusicAssistantClient:
         # missing token here (and in MASS_TOKEN) simply means no header is sent.
         self.token = token or os.environ.get("MASS_TOKEN")
 
-    @debug_method
     def send_command(self, command: str, **args) -> Any:
         """Send a command to Music Assistant via HTTP API."""
+        shown = args if command.startswith(_LOGGED_WITH_VALUES) else dict.fromkeys(args, "***")
+        self.log.debug(f"CALL {command} {shown}")
+        try:
+            result = self._post(command, args)
+        except Exception as e:
+            # the text of the exception can repeat the request, with its token
+            self.log.debug(f"ERROR {command} -> {type(e).__name__}")
+            raise
+        size = f" of {len(result)}" if isinstance(result, (list, dict)) else ""
+        self.log.debug(f"RETURN {command} -> {type(result).__name__}{size}")
+        return result
+
+    def _post(self, command: str, args: Dict[str, Any]) -> Any:
         payload = {"command": command, "message_id": uuid.uuid4().hex, "args": args}
         headers = {"Authorization": f"Bearer {self.token}"} if self.token else None
 
@@ -106,7 +125,6 @@ class SimpleHTTPMusicAssistantClient:
             )
         raise MusicAssistantError(f"HTTP {response.status_code}: {response.text}")
 
-    @debug_method
     def login(self, username: str, password: str, device_name: Optional[str] = None) -> str:
         """Authenticate with username/password and set the resulting access token.
 
@@ -123,7 +141,6 @@ class SimpleHTTPMusicAssistantClient:
         self.token = result["access_token"]
         return self.token
 
-    @debug_method
     def get_players(self) -> List[Player]:
         """Get all available players."""
         result = self.send_command("players/all")
