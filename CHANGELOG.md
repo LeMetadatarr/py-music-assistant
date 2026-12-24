@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.0a4](https://github.com/LeMetadatarr/py-music-assistant/tree/0.1.0a4) (2026-12-24)
+
+[Full Changelog](https://github.com/LeMetadatarr/py-music-assistant/compare/0.1.0a3...0.1.0a4)
+
+**Merged pull requests:**
+
+- ci: run the release-label workflow on pull\_request [\#15](https://github.com/LeMetadatarr/py-music-assistant/pull/15) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.1.0a3](https://github.com/LeMetadatarr/py-music-assistant/tree/0.1.0a3) (2026-09-02)
+
+[Full Changelog](https://github.com/LeMetadatarr/py-music-assistant/compare/0.1.0a2...0.1.0a3)
+
 ## [0.1.0a2](https://github.com/LeMetadatarr/py-music-assistant/tree/0.1.0a2) (2026-09-02)
 
 [Full Changelog](https://github.com/LeMetadatarr/py-music-assistant/compare/0.1.0a1...0.1.0a2)
