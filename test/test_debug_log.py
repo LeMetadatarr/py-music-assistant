@@ -44,7 +44,6 @@ def test_the_result_of_an_auth_command_is_masked(command):
     assert TOKEN not in logged(c) and command in logged(c)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="py-music-assistant#18")
 @pytest.mark.parametrize("command, name", [("auth/join_code/exchange", "code"), ("auth/exchange", "code_verifier"),
                                            ("auth/login", "pin")])
 def test_the_arguments_of_an_auth_command_are_masked(command, name):
@@ -54,7 +53,6 @@ def test_the_arguments_of_an_auth_command_are_masked(command, name):
     assert command in logged(c) and name in logged(c)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="py-music-assistant#18")
 def test_a_setting_of_the_secure_type_is_masked_under_any_name():
     c = client([{"key": "other", "type": "secure_string", "value": TOKEN, "default_value": TOKEN}])
     c.send_command("config/providers/get_entries", instance_id="x")

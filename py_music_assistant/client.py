@@ -32,8 +32,9 @@ _SECRET_NAME = re.compile(r"passw|token|secret|credential|cookie|authorization|a
 def _masked(value: Any) -> Any:
     """*value* with what stands under a secret name replaced, for the log."""
     if isinstance(value, dict):
-        # a setting can come as {"key": <name>, "value": ...}
-        pair = ("value", "default_value") if _SECRET_NAME.search(str(value.get("key"))) else ()
+        # a setting can come as {"key": <name>, "type": ..., "value": ...}
+        secret = value.get("type") == "secure_string" or _SECRET_NAME.search(str(value.get("key")))
+        pair = ("value", "default_value") if secret else ()
         return {k: "***" if k in pair or (isinstance(k, str) and _SECRET_NAME.search(k)) else _masked(v)
                 for k, v in value.items()}
     if isinstance(value, (list, tuple)):
@@ -52,7 +53,13 @@ def debug_method(func):
         # Format arguments for logging, by name so that secrets are masked
         arguments = dict(signature.bind(self, *args, **kwargs).arguments)
         del arguments["self"]
-        args_display = ", ".join(f"{k}={v!r}" for k, v in _masked(arguments).items())
+        shown = _masked(arguments)
+        is_auth = str(arguments.get("command", "")).startswith("auth/")
+        if is_auth:
+            # each login provider has its own credential names, and a login code
+            # is as good as a token
+            shown["args"] = {k: "***" for k in arguments.get("args", {})}
+        args_display = ", ".join(f"{k}={v!r}" for k, v in shown.items())
 
         # Log the method call
         method_name = f"{self.__class__.__name__}.{func.__name__}"
@@ -65,7 +72,7 @@ def debug_method(func):
             # Format result for logging (truncate if too long)
             # an auth command, or a read of one secret setting, can give the
             # secret as a bare string
-            if (func.__name__ == "login" or str(arguments.get("command", "")).startswith("auth/")
+            if (func.__name__ == "login" or is_auth
                     or _SECRET_NAME.search(str(arguments.get("args", {}).get("key", "")))):
                 result_str = "'***'"
             elif result is None:
