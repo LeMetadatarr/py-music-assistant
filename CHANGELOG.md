@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1a1](https://github.com/LeMetadatarr/py-music-assistant/tree/0.1.1a1) (2026-12-28)
+
+[Full Changelog](https://github.com/LeMetadatarr/py-music-assistant/compare/0.1.0a4...0.1.1a1)
+
+**Merged pull requests:**
+
+- fix: keep passwords and tokens out of the client DEBUG log [\#16](https://github.com/LeMetadatarr/py-music-assistant/pull/16) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.0a4](https://github.com/LeMetadatarr/py-music-assistant/tree/0.1.0a4) (2026-12-24)
 
 [Full Changelog](https://github.com/LeMetadatarr/py-music-assistant/compare/0.1.0a3...0.1.0a4)
