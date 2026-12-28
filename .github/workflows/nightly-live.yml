@@ -14,18 +14,21 @@ jobs:
   live:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: ${{ secrets.MASS_SERVER_URL != '' }}
+    env:
+      MASS_SERVER_URL: ${{ secrets.MASS_SERVER_URL }}
     steps:
       - uses: actions/checkout@v5
+        if: env.MASS_SERVER_URL != ''
       - uses: actions/setup-python@v6
+        if: env.MASS_SERVER_URL != ''
         with:
           python-version: "3.12"
       - name: Install
+        if: env.MASS_SERVER_URL != ''
         run: |
           python -m pip install --upgrade pip
-          pip install -e .[test]
+          pip install -e ".[test]"
       - name: Run live tests
-        env:
-          MASS_SERVER_URL: ${{ secrets.MASS_SERVER_URL }}
+        if: env.MASS_SERVER_URL != ''
         run: |
           pytest -q test/live/
