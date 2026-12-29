@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-python@v6
         if: env.MASS_SERVER_URL != ''
         with:
-          python-version: "3.12"
+          python-version: "3.14"
       - name: Install
         if: env.MASS_SERVER_URL != ''
         run: |
