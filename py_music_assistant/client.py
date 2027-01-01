@@ -113,9 +113,14 @@ class SimpleHTTPMusicAssistantClient:
         payload = {"command": command, "message_id": uuid.uuid4().hex, "args": args}
         headers = {"Authorization": f"Bearer {self.token}"} if self.token else None
 
-        response = self.session.post(
-            self.api_url, json=payload, headers=headers, timeout=self.timeout
-        )
+        try:
+            response = self.session.post(
+                self.api_url, json=payload, headers=headers, timeout=self.timeout
+            )
+        except requests.exceptions.InvalidHeader:
+            # requests repeats the refused header value in the exception text,
+            # and the Authorization value carries the token
+            raise requests.exceptions.InvalidHeader("invalid header value") from None
         if response.status_code == 200:
             return response.json()
         if response.status_code == 401:
@@ -300,8 +305,11 @@ class SimpleHTTPMusicAssistantClient:
                 return item.name
             if hasattr(item, "media_item") and item.media_item:
                 return getattr(item.media_item, "name", None)
-        except Exception:
-            self.log.exception("Error extracting track from queue, returning None")
+        except Exception as e:
+            # the text of the exception can repeat the request, with its token
+            self.log.error(
+                f"Error extracting track from queue, returning None ({type(e).__name__})"
+            )
         return None
 
     def _extract_current_track(self, player: Player) -> str:
