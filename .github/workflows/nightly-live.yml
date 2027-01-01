@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 15
     env:
       MASS_SERVER_URL: ${{ secrets.MASS_SERVER_URL }}
+      MASS_TOKEN: ${{ secrets.MASS_TOKEN }}
     steps:
       - uses: actions/checkout@v5
         if: env.MASS_SERVER_URL != ''

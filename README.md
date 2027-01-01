@@ -67,7 +67,7 @@ out in the message.
 ```bash
 pip install -e .[test]
 pytest test/                                   # unit + end2end, network-free (mocked + fixtures)
-MASS_SERVER_URL=http://<host>:8095 pytest test/live/   # opt-in, against a real server
+MASS_SERVER_URL=http://<host>:8095 MASS_TOKEN=<token> pytest test/live/   # opt-in, against a real server
 ```
 
 The end-to-end tests ([test/end2end/](test/end2end/)) exercise the full round trip
