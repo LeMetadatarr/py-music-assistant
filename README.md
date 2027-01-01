@@ -67,8 +67,11 @@ out in the message.
 ```bash
 pip install -e .[test]
 pytest test/                                   # unit + end2end, network-free (mocked + fixtures)
-MASS_SERVER_URL=http://<host>:8095 pytest test/live/   # opt-in, against a real server
+MASS_SERVER_URL=http://HOST:8095 MASS_TOKEN=TOKEN pytest test/live/   # opt-in, against a real server
 ```
+
+Replace `HOST` and `TOKEN` with the server address and a token before you run
+the live tests.
 
 The end-to-end tests ([test/end2end/](test/end2end/)) exercise the full round trip
 this library owns: HTTP transport, then the Music Assistant `/api` protocol, then
