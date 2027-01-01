@@ -22,6 +22,10 @@ the `token` constructor argument, then the `MASS_TOKEN` environment variable,
 then unauthenticated (for servers older than 2.11, which have no auth). When
 a token is set, every request carries `Authorization: Bearer <token>`.
 
+A token that contains a character a header cannot carry, for example a line
+break, raises `requests.exceptions.InvalidHeader`. The text of the exception
+does not contain the token.
+
 `login(username, password, device_name=None)` calls the unauthenticated
 `auth/login` command, sets `self.token` from the returned access token, and
 returns it — a convenience for minting a token from credentials instead of

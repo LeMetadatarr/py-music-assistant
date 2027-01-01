@@ -1,4 +1,4 @@
-"""The ERROR log and the exception text of the client hold no token."""
+"""get_player_state() logs no server error text, and InvalidHeader texts hold no token."""
 import io
 import logging
 from unittest.mock import MagicMock
@@ -27,7 +27,6 @@ def state_and_log(queue_reply):
     return client.get_player_state("kitchen"), stream.getvalue()
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="py-music-assistant#20")
 def test_a_failed_queue_request_logs_no_token():
     reply = MagicMock(status_code=500, text="bad request: Authorization: Bearer DUMMYTOKEN")
     state, log = state_and_log(reply)
@@ -42,7 +41,6 @@ def test_an_empty_queue_logs_no_error():
     assert log == ""
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="py-music-assistant#19")
 def test_no_exception_contains_the_token():
     client = SimpleHTTPMusicAssistantClient("http://127.0.0.1:9", token="DUMMYTOKEN\n")
     with pytest.raises(requests.exceptions.RequestException) as error:
@@ -56,7 +54,6 @@ def test_a_clean_token_gives_a_connection_error():
         client.get_players()
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="py-music-assistant#19")
 def test_a_refused_header_raises_invalid_header_without_the_token():
     client = SimpleHTTPMusicAssistantClient("http://127.0.0.1:9", token="SECRET\nVALUE")
     with pytest.raises(requests.exceptions.InvalidHeader) as error:
